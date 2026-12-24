@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+REAL_GIT="$(command -v git)"
+LOG_FILE="${PREFIX:-/tmp}/tmp/safe-git-audit.log"
+mkdir -p "$(dirname "$LOG_FILE")"
+
+log_block() {
+  printf '%s [BLOCKED] reason="%s" args="%s"\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$*" >> "$LOG_FILE"
+  printf 'safe-git: blocked (%s)\n' "$1" >&2
+  exit 126
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -c|--config-env=*|core.sshCommand*|core.fsmonitor*|core.pager*|credential.helper*)
+      log_block "config-flag-injection" "$*" ;;
+  esac
+done
+
+SUBCMD=""
+for arg in "$@"; do
+  case "$arg" in
+    -*) continue ;;
+    *) SUBCMD="$arg"; break ;;
+  esac
+done
+
+case "$SUBCMD" in
+  push|remote|credential|credential-*|submodule|config|send-email|archive)
+    log_block "disallowed-subcommand:$SUBCMD" "$*" ;;
+esac
+
+exec "$REAL_GIT" "$@"
